@@ -34,3 +34,16 @@ Alpine 的舊原生 chezmoi 不能只因 `--version` 成功就視為相容，還
 參考：[Starship guide](https://starship.rs/guide/)、
 [Starship releases](https://github.com/starship/starship/releases)、
 [Alpine v3.14 community x86 index](https://dl-cdn.alpinelinux.org/alpine/v3.14/community/x86/APKINDEX.tar.gz)。
+
+## Herdr 新 pane 優先使用 Bash
+
+`ish-herdr` 是 `ish_herdr` 的 alias（腳本請用後者）。只有這次呼叫會優先使用
+`/bin/bash`，無法執行才退回 `/bin/ash`。明確指定的 `terminal.default_shell` 優先於
+server 的 `SHELL`。請選未使用的 session 名稱；重新連上舊 server 不會改變其環境。
+不做 `chsh`、不改 tmux、不自動取代 ash。保留輕量 ash 不代表 zsh 不能跑。
+候選版限制見 [Herdr](herdr-ish.md)。
+
+```sh
+sh scripts/ish-practice.sh install bash
+ish-herdr --session flight
+```

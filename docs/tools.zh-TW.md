@@ -27,3 +27,30 @@ Agent 工作請 SSH 到 Unix 主機，在遠端 attach Herdr，再於專案中�
 工作方式見 [iOS 終端機](ios-terminals.md)。
 
 內建 ash prompt 與 `--with starship` 見 [Shell 與 Starship](shell.md)。
+
+## 起飛前準備
+
+在 iSH 的已審閱 checkout 執行。原 iPad 保留已能運作的 sh manager。
+只有想套用整份家目錄設定才需要第一行。若只想暫時試用，先將 `practice.sh`
+與 `typeflight.py` 放在 `~/.config/dotfiles-lite/`，直接載入 `practice.sh`，不必跑 bootstrap。
+`install` 只從現有 apk feeds 補缺件；`check` 可斷網使用。省略群組表示下列五項全選，
+登入時不自動安裝。
+
+兩套編輯器都能用 `:help motion` 閱讀說明，Ctrl-] 跟隨連結，Ctrl-T 返回。
+打字第一個可列印字元開始計時，WPM 以最後留下的正確字元除以五計算，
+準確率包含改正前的錯誤。Backspace 改字、Esc 或 Ctrl-C 離開。指令題只供練習，不執行。
+最後兩行在 Git repo 內操作。`install lazygit` 僅供實驗：Alpine 3.14 的 Go binary
+在 iSH CLI 崩潰。離線故事接龍請看[實驗](experiments.md)。
+
+```sh
+sh bootstrap.sh --manager sh --config-only
+. ~/.config/dotfiles-lite/practice.sh
+sh scripts/ish-practice.sh install vim nvim typing bash tig
+sh scripts/ish-practice.sh check
+vimtutor
+nvim +Tutor
+typeflight words 30
+typeflight shell 60
+tig
+git diff | tig
+```

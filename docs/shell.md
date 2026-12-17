@@ -40,3 +40,17 @@ platforms now default to chezmoi; subsequent configuration updates are simply
 References: [Starship guide](https://starship.rs/guide/),
 [Starship releases](https://github.com/starship/starship/releases),
 [Alpine v3.14 community x86 index](https://dl-cdn.alpinelinux.org/alpine/v3.14/community/x86/APKINDEX.tar.gz).
+
+## Bash in new Herdr panes
+
+`ish-herdr` is an alias for `ish_herdr` (use the function in scripts). It chooses
+`/bin/bash` when executable, otherwise `/bin/ash`, only for the invoked command.
+An explicit `terminal.default_shell` wins over the server's `SHELL`. Use a fresh
+session name: attaching to an existing server won't change its environment.
+No `chsh`, tmux changes, or automatic Bash replacement. A light ash baseline is
+not evidence that zsh cannot run. See [Herdr](herdr-ish.md) for candidate limits.
+
+```sh
+sh scripts/ish-practice.sh install bash
+ish-herdr --session flight
+```

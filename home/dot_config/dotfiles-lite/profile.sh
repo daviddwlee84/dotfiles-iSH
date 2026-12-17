@@ -9,6 +9,9 @@ case $- in *i*) alias ll='ls -al'; alias g='git';; esac
 if [ -r "$HOME/.config/dotfiles-lite/ish.sh" ] && ! command -v ovault >/dev/null 2>&1; then
     . "$HOME/.config/dotfiles-lite/ish.sh"
 fi
+if [ -r "$HOME/.config/dotfiles-lite/practice.sh" ]; then
+    . "$HOME/.config/dotfiles-lite/practice.sh"
+fi
 if [ -r "$HOME/.config/dotfiles-lite/prompt.sh" ]; then
     . "$HOME/.config/dotfiles-lite/prompt.sh"
 fi

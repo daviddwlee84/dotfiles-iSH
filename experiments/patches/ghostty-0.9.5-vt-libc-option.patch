@@ -1,0 +1,135 @@
+diff --git a/vendor/libghostty-vt/src/build/Config.zig b/vendor/libghostty-vt/src/build/Config.zig
+index 71fa4d2..9c95608 100644
+--- a/vendor/libghostty-vt/src/build/Config.zig
++++ b/vendor/libghostty-vt/src/build/Config.zig
+@@ -32,6 +32,10 @@ x11: bool = false,
+ wayland: bool = false,
+ sentry: bool = true,
+ simd: bool = true,
++/// Explicit libc linkage for scalar libghostty-vt embedders.
++vt_libc: bool = false,
++/// Use libc-backed terminal page allocations for the iSH compatibility build.
++ish_compat: bool = false,
+ i18n: bool = true,
+ wasm_shared: bool = true,
+
+@@ -248,6 +252,24 @@ pub fn init(b: *std.Build, appVersion: []const u8, libVersion: []const u8) !Conf
+         break :simd true;
+     };
+
++    config.vt_libc = b.option(
++        bool,
++        "vt-libc",
++        "Link libghostty-vt with libc, including scalar builds; uses the documented libc default allocator.",
++    ) orelse false;
++
++    config.ish_compat = b.option(
++        bool,
++        "ish-compat",
++        "Use iSH-compatible libc allocation for terminal page backing memory.",
++    ) orelse false;
++    if (config.ish_compat and !(
++        target.result.cpu.arch == .x86 and
++        target.result.os.tag == .linux and
++        target.result.abi.isMusl()
++    )) return error.UnsupportedIshCompatibilityTarget;
++    if (config.ish_compat) config.vt_libc = true;
++
+     config.wayland = b.option(
+         bool,
+         "gtk-wayland",
+@@ -711,6 +733,7 @@ pub fn terminalOptions(
+     return .{
+         .artifact = artifact,
+         .simd = self.simd,
++        .ish_compat = self.ish_compat,
+         .oniguruma = true,
+         .c_abi = false,
+         // The application requires every feature; only lib artifacts
+diff --git a/vendor/libghostty-vt/src/terminal/PageList.zig b/vendor/libghostty-vt/src/terminal/PageList.zig
+index 94ef9bb..c5bb17b 100644
+--- a/vendor/libghostty-vt/src/terminal/PageList.zig
++++ b/vendor/libghostty-vt/src/terminal/PageList.zig
+@@ -576,6 +576,9 @@ inline fn pageAllocator(alloc: Allocator) Allocator {
+     // the allocator provided by the embedder.
+     if (native_freestanding) return alloc;
+
++    // iSH cannot reliably emulate the mmap pattern of the page allocator.
++    if (build_options.ish_compat) return std.heap.c_allocator;
++
+     // On non-macOS we use our standard Zig page allocator.
+     if (!builtin.target.os.tag.isDarwin()) return std.heap.page_allocator;
+
+@@ -764,7 +767,9 @@ fn initPages(
+         // (WASM), the WasmAllocator reuses freed slots without zeroing since
+         // only fresh memory.grow pages are guaranteed zero by the WASM spec.
+         // On native, the OS page allocator (mmap) returns zeroed pages.
+-        if (comptime std.debug.runtime_safety or builtin.os.tag == .freestanding)
++        if (comptime std.debug.runtime_safety or
++            builtin.os.tag == .freestanding or
++            build_options.ish_compat)
+             @memset(page_buf, 0);
+
+         // Initialize the first set of pages to contain our viewport so that
+diff --git a/vendor/libghostty-vt/src/terminal/build_options.zig b/vendor/libghostty-vt/src/terminal/build_options.zig
+index f16cbf4..79d9e4a 100644
+--- a/vendor/libghostty-vt/src/terminal/build_options.zig
++++ b/vendor/libghostty-vt/src/terminal/build_options.zig
+@@ -27,6 +27,9 @@ pub const Options = struct {
+     /// but results in significant performance improvements.
+     simd: bool,
+
++    /// Use libc-backed terminal page allocations for iSH compatibility.
++    ish_compat: bool,
++
+     /// True if we should enable the "slow" runtime safety checks. These
+     /// are runtime safety checks that are slower than typical and should
+     /// generally be disabled in production builds.
+@@ -290,6 +293,7 @@ pub const Options = struct {
+         opts.addOption(bool, "c_abi", self.c_abi);
+         opts.addOption(bool, "oniguruma", self.oniguruma);
+         opts.addOption(bool, "simd", self.simd);
++        opts.addOption(bool, "ish_compat", self.ish_compat);
+         opts.addOption(bool, "slow_runtime_safety", self.slow_runtime_safety);
+
+         // These are synthesized based on other options.
+diff --git a/vendor/libghostty-vt/src/terminal/page.zig b/vendor/libghostty-vt/src/terminal/page.zig
+index ad2b1a7..99a737d 100644
+--- a/vendor/libghostty-vt/src/terminal/page.zig
++++ b/vendor/libghostty-vt/src/terminal/page.zig
+@@ -33,7 +33,25 @@ const log = std.log.scoped(.page);
+ /// performance-critical and the OS guarantees zeroed pages.
+ const PageAlloc = switch (builtin.os.tag) {
+     .windows => AllocWindows,
+-    else => AllocPosix,
++    else => if (build_options.ish_compat) AllocLibC else AllocPosix,
++};
++
++/// iSH compatibility allocator. libc supplies the required page alignment;
++/// unlike mmap-backed pages, the returned storage must be cleared explicitly.
++const AllocLibC = struct {
++    pub fn alloc(n: usize) ![]align(std.heap.page_size_min) u8 {
++        const mem = try std.heap.c_allocator.alignedAlloc(
++            u8,
++            .fromByteUnits(std.heap.page_size_min),
++            n,
++        );
++        @memset(mem, 0);
++        return mem;
++    }
++
++    pub fn free(mem: []align(std.heap.page_size_min) u8) void {
++        std.heap.c_allocator.free(mem);
++    }
+ };
+
+ /// Allocate page-aligned, zeroed backing memory using mmap with
+@@ -2003,7 +2021,7 @@ pub const Capacity = struct {
+     fn availableBytesForGrid(self: Capacity) usize {
+         comptime {
+             assert(cells_align % Page.MetaLayout.alignment == 0);
+-            assert(@sizeOf(Cell) % Page.MetaLayout.alignment == 0);
++            assert(@as(usize, @sizeOf(Cell)) % Page.MetaLayout.alignment == 0);
+         }
+
+         const l = Page.layout(self);
