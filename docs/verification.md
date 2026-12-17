@@ -12,6 +12,12 @@ CI additionally probes locked Linux assets in disposable musl containers on
 x86_64/ARM64. A version probe verifies executable startup, not agent authentication,
 process isolation, emulator compatibility, low-memory stability or a real session.
 
+`Checks` runs on PRs, pushes to `main`, and manual dispatch. New pushes to an
+open PR cancel older runs for that PR. Changes to practice tools, home files,
+the lab or `Checks` itself also run the [offline iSH PTY test](experiments.md)
+after the host checks. Manual dispatch always includes it. This guest has no
+model weights; the optional story test still needs a local model build.
+
 ## Device acceptance
 
 Record date, device, OS/build, architecture, package manager, selected manager,

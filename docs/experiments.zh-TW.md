@@ -50,8 +50,8 @@ sh scripts/build-herdr-ish.sh --print-plan
 sh scripts/build-herdr-ish.sh --version v0.9.0 --output /tmp/herdr-ish
 ```
 
-對應的 Actions workflow 每週偵測 upstream release，只能手動觸發建置；發布還要
-明確確認原版實機驗收。詳見 [iSH 上的 Herdr](herdr-ish.md)。
+每週排程會比對 upstream 與兩份 lock。相關 PR 自動建置 candidate；
+發布僅使用手動建置且已通過實機驗收的 reviewed artifact。詳見 [iSH 上的 Herdr](herdr-ish.md)。
 
 完成可信任的公鑰 SSH 設定後，在 Mac 執行：
 

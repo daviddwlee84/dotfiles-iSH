@@ -55,9 +55,9 @@ sh scripts/build-herdr-ish.sh --print-plan
 sh scripts/build-herdr-ish.sh --version v0.9.0 --output /tmp/herdr-ish
 ```
 
-The matching Actions workflow detects upstream releases weekly and builds only
-by manual dispatch. Publishing requires an explicit original-device acceptance
-confirmation. See [Herdr on iSH](herdr-ish.md).
+The weekly check compares upstream with both locks. Relevant PRs build the
+candidate. Publishing reuses a manually built, device-accepted reviewed artifact;
+see [Herdr on iSH](herdr-ish.md).
 
 After trusted public-key SSH setup, run from the Mac:
 

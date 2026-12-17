@@ -1,117 +1,129 @@
 name: Herdr iSH artifact
 
 on:
+  pull_request:
+    paths:
+      - .github/workflows/herdr-ish.yml
+      - config/herdr-build-candidate.lock
+      - experiments/patches/herdr-*-ish.patch
+      - experiments/patches/ghostty-*.patch
+      - experiments/patches/rust-*.patch
+      - scripts/build-herdr-ish.sh
+      - scripts/ci-herdr.sh
+  schedule:
+    - cron: '17 5 * * 1'
   workflow_dispatch:
     inputs:
-      version:
-        description: Reviewed upstream Herdr tag from config/herdr-build.lock
+      operation:
+        description: Check upstream, build a locked version, or publish an accepted reviewed build
         required: true
-        default: v0.9.0
-        type: string
+        default: latest
+        type: choice
+        options: [latest, candidate, reviewed, publish]
       release_revision:
-        description: Packaging revision for this iSH build
+        description: Packaging revision (must match the source run when publishing)
         required: true
         default: r1
         type: string
-      publish:
-        description: Publish the verified artifact to this repository's GitHub Releases
-        required: true
-        default: false
-        type: boolean
+      source_run:
+        description: Publish only — successful reviewed build run ID on main
+        type: string
+      accepted_sha256:
+        description: Publish only — SHA-256 tested on original iSH
+        type: string
       device_accepted:
-        description: Confirm this exact build passed the original-device acceptance checks
-        required: true
+        description: Confirm this exact artifact passed original-device checks
         default: false
         type: boolean
-  schedule:
-    - cron: '17 5 * * 1'
 
 permissions:
   contents: read
 
+concurrency:
+  group: herdr-ish-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   latest:
+    if: github.event_name == 'schedule' || inputs.operation == 'latest'
     runs-on: ubuntu-24.04
-    outputs:
-      locked: ${{ steps.versions.outputs.locked }}
-      latest: ${{ steps.versions.outputs.latest }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - id: versions
+        with:
+          persist-credentials: false
+      - name: Compare upstream with reviewed and candidate locks
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          locked=$(sed -n 's/^herdr_version=//p' config/herdr-build.lock)
           latest=$(gh api repos/herdrdev/herdr/releases/latest --jq .tag_name)
-          printf 'locked=%s\nlatest=%s\n' "$locked" "$latest" >> "$GITHUB_OUTPUT"
-          printf 'Locked Herdr: %s\nLatest Herdr: %s\n' "$locked" "$latest" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$GITHUB_EVENT_NAME" == schedule && "$locked" != "$latest" ]]; then
-            printf 'A new Herdr release needs patch review and device acceptance before building.\n' >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
+          bash scripts/ci-herdr.sh latest "$latest" | tee -a "$GITHUB_STEP_SUMMARY"
 
   build:
-    if: github.event_name == 'workflow_dispatch'
-    needs: latest
+    if: github.event_name == 'pull_request' || inputs.operation == 'candidate' || inputs.operation == 'reviewed'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CHANNEL: ${{ inputs.operation || 'candidate' }}
+      REVISION: ${{ inputs.release_revision || 'r1' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build locked iSH artifact
-        env:
-          VERSION: ${{ inputs.version }}
-          REVISION: ${{ inputs.release_revision }}
+        with:
+          persist-credentials: false
+      - name: Build and verify the selected i386 artifact
         run: |
-          scripts/build-herdr-ish.sh \
-            --version "$VERSION" \
-            --release-revision "$REVISION" \
-            --output "$RUNNER_TEMP/herdr-ish"
+          bash scripts/ci-herdr.sh build "$CHANNEL" "$REVISION" "$RUNNER_TEMP/herdr-ish"
+          jq -r '"\(.version) — SHA-256: `\(.sha256)`"' "$RUNNER_TEMP/herdr-ish/manifest.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: herdr-${{ inputs.version }}-ish-i386-${{ inputs.release_revision }}
+          name: herdr-ish-${{ env.CHANNEL }}-${{ env.REVISION }}
           path: ${{ runner.temp }}/herdr-ish/
           if-no-files-found: error
           retention-days: 30
+          overwrite: true
 
   publish:
-    if: inputs.publish
-    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'publish'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
+    env:
+      SOURCE_RUN: ${{ inputs.source_run }}
+      REVISION: ${{ inputs.release_revision }}
+      ACCEPTED: ${{ inputs.accepted_sha256 }}
     steps:
-      - name: Require device acceptance before publishing
-        if: ${{ !inputs.device_accepted }}
-        run: |
-          printf 'Publishing requires acceptance of this exact artifact on an original iSH device.\n' >&2
-          exit 1
-      - uses: actions/download-artifact@v4
-        if: inputs.device_accepted
-        with:
-          name: herdr-${{ inputs.version }}-ish-i386-${{ inputs.release_revision }}
-          path: ${{ runner.temp }}/herdr-ish
-      - name: Publish GitHub Release asset
-        if: inputs.device_accepted
+      - name: Require device acceptance and a successful build from main
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-          REVISION: ${{ inputs.release_revision }}
-          OUTPUT: ${{ runner.temp }}/herdr-ish
+          DEVICE_ACCEPTED: ${{ inputs.device_accepted }}
         run: |
-          set -euo pipefail
-          tag="herdr-ish-$VERSION-$REVISION"
-          artifact="herdr-$VERSION-ish-i386"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            {
-              printf 'iSH/i386 compatibility build of upstream Herdr %s.\n\n' "$VERSION"
-              printf 'See the attached manifest, verification level and SHA-256 file.\n'
-            } > "$RUNNER_TEMP/release-notes.md"
-            gh release create "$tag" --title "Herdr $VERSION for iSH ($REVISION)" --notes-file "$RUNNER_TEMP/release-notes.md"
-          fi
-          gh release upload "$tag" \
-            "$OUTPUT/$artifact" \
-            "$OUTPUT/$artifact.sha256" \
-            "$OUTPUT/manifest.json" \
-            "$OUTPUT/patches.sha256" \
-            "$OUTPUT/assets-lock-row.txt" \
-            --clobber
+          [[ $GITHUB_REF == refs/heads/main && $DEVICE_ACCEPTED == true ]]
+          [[ $SOURCE_RUN =~ ^[0-9]+$ && $REVISION =~ ^r[0-9]+$ && $ACCEPTED =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > "$RUNNER_TEMP/source.json"
+          jq -e --arg sha "$GITHUB_SHA" '
+            .path == ".github/workflows/herdr-ish.yml" and .event == "workflow_dispatch" and
+            .head_branch == "main" and .head_sha == $sha and .conclusion == "success"
+          ' "$RUNNER_TEMP/source.json"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.source_run }}
+          name: herdr-ish-reviewed-${{ inputs.release_revision }}
+          path: ${{ runner.temp }}/herdr-ish
+      - name: Verify and publish the tested bytes without rebuilding or replacing a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OUTPUT="$RUNNER_TEMP/herdr-ish"
+          tag=$(bash scripts/ci-herdr.sh verify-release "$OUTPUT" "$REVISION" "$ACCEPTED")
+          artifact=$(jq -er .artifact "$OUTPUT/manifest.json")
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$tag" --notes "Original-device accepted SHA-256: $ACCEPTED (run $SOURCE_RUN)." \
+            "$OUTPUT/$artifact" "$OUTPUT/$artifact.sha256" \
+            "$OUTPUT/manifest.json" "$OUTPUT/patches.sha256" "$OUTPUT/assets-lock-row.txt"

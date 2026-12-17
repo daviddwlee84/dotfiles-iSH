@@ -151,11 +151,26 @@ binary, checks its version, and writes:
 - `patches.sha256`
 - `assets-lock-row.txt`
 
-The `Herdr iSH artifact` GitHub Actions workflow checks weekly whether upstream
-has a newer release. A new tag makes the check fail with a review notice; it does
-not build unknown code automatically. A manual run builds and retains an Actions
-artifact. Publishing also requires explicit confirmation that this exact binary
-passed the original-device checks.
+## GitHub Actions: Herdr iSH artifact
+
+If GitHub paused the workflow for inactivity, select **Enable workflow** in
+Actions before running it. The weekly check and manual `latest` compare both
+locks. An unrecognized stable tag produces a warning, never an automatic build.
+API failures and invalid tags still fail. PRs that touch the candidate lock,
+patches or build workflow/scripts automatically build the candidate.
+
+1. Run `candidate` for the experimental lock or `reviewed` for the reviewed
+   lock. The artifact (including the manifest and checksums) lasts 30 days.
+   Restore the binary's executable bit after unzipping. A candidate cannot be
+   published. To promote a port, first review and update the default lock and
+   patch stack, then build `reviewed` from `main`.
+2. Test the reviewed artifact on original iSH. Record its run ID, packaging
+   revision and the SHA-256 of the **binary**, not the ZIP.
+3. Run `publish` on the same `main` commit, passing `source_run`,
+   `release_revision`, `accepted_sha256` and `device_accepted=true`.
+   This downloads and checks that exact reviewed artifact without rebuilding
+   or overwriting an existing release. If `main` advances or the artifact
+   expires, make a new reviewed build and repeat device acceptance.
 
 For each new upstream version, update the lock and create a reviewed
 `experiments/patches/herdr-VERSION-ish.patch`. Patch application, lock validation,

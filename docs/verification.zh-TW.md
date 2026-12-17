@@ -9,6 +9,11 @@
 CI 另在可拋棄的 x86_64／ARM64 musl container 啟動鎖定的 Linux binary。
 版本檢查只證明啟動，不代表 agent 登入、程序隔離、模擬器相容、低記憶體穩定性或真實 session。
 
+`Checks` 在 PR、推送到 `main` 和手動執行時觸發。同一個 PR 推送新版會取消舊 run。
+練習工具、家目錄檔案、lab 或 `Checks` 本身變更時，會在主機檢查通過後加跑
+[離線 iSH PTY 測試](experiments.md)。手動執行一律包含此測試。CI guest 不含權重，
+選用的故事接龍測試仍需在本機準備模型。
+
 ## 實機驗收
 
 記錄日期、裝置、OS／build、架構、套件管理器、設定 manager、可用 RAM／空間與工具版本，然後檢查：
