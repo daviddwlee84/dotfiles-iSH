@@ -21,3 +21,5 @@ if [ -f scripts/finder.sh ]; then
     sh -n scripts/finder-mount.sh
     sh -n config/finder/dotfiles-finder
 fi
+shellcheck -S warning scripts/ci-herdr.sh
+bash -n scripts/ci-herdr.sh

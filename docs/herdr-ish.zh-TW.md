@@ -140,9 +140,21 @@ binary、核對版本，並產生：
 - `patches.sha256`
 - `assets-lock-row.txt`
 
-GitHub Actions 的 `Herdr iSH artifact` workflow 每週檢查 upstream 是否有新版。
-若出現新 tag，檢查會失敗並提示 review，不會自動建置未知程式碼。手動執行會建置並
-保留 Actions artifact；要發布還必須明確確認這個確切 binary 已通過原版實機驗收。
+## GitHub Actions：Herdr iSH artifact
+
+若 GitHub 因長期沒有活動而暫停 workflow，請先到 Actions 選 **Enable workflow**。
+每週排程與手動 `latest` 會比對兩份 lock。未收錄的 stable tag 只發出 warning，
+不自動建置；API 錯誤或 tag 無效仍會失敗。變更 candidate lock、patch、建置腳本
+或對應 workflow 的 PR 會自動建置 candidate。
+
+1. 手動選 `candidate` 建置實驗版，或 `reviewed` 建置正式 lock 版本。
+   Artifact 含 manifest 和校驗檔，保留 30 天；解壓後需恢復 binary 的執行權限。
+   Candidate 不可發布。要升級正式版，先審查並更新預設 lock 與 patch，再從 `main` 建置 `reviewed`。
+2. 在原版 iSH 實機驗收 reviewed artifact。記下 run ID、包裝 revision 及 **binary 本身**的 SHA-256，
+   不要使用 ZIP 的雜湊。
+3. 在相同的 `main` commit 執行 `publish`，提供 `source_run`、`release_revision`、
+   `accepted_sha256` 並勾選 `device_accepted`。流程會下載並驗證先前的 reviewed artifact，
+   不重新編譯或覆蓋已發布版本。若 `main` 已前進或 artifact 過期，需重新建置及實機驗收。
 
 每個 upstream 新版都要更新 lock，並建立已審查的
 `experiments/patches/herdr-VERSION-ish.patch`。Patch 套用、lock 驗證、建置與實機
