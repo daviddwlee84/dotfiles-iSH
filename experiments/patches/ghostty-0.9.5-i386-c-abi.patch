@@ -1,0 +1,187 @@
+diff --git a/vendor/libghostty-vt/src/build/GhosttyZig.zig b/vendor/libghostty-vt/src/build/GhosttyZig.zig
+index 46ab05d..55389bb 100644
+--- a/vendor/libghostty-vt/src/build/GhosttyZig.zig
++++ b/vendor/libghostty-vt/src/build/GhosttyZig.zig
+@@ -123,11 +123,20 @@ fn initVt(
+         // no-libcxx mode (HWY_NO_LIBCXX / SIMDUTF_NO_LIBCXX) so we
+         // don't need libcpp. System-provided simdutf headers still
+         // use C++ stdlib headers, so we need libcpp in that case.
+-        .link_libc = if (cfg.simd) true else null,
++        .link_libc = if (cfg.simd or cfg.vt_libc) true else null,
+         .link_libcpp = if (cfg.simd and
+             b.systemIntegrationOption("simdutf", .{}) and
+             cfg.target.result.abi != .msvc) true else null,
+     });
++    // Add the C ABI bridge once per C module (shared/static libraries use the
++    // same module). It introduces no libc calls or allocator-policy changes.
++    if (vt_options.c_abi and cfg.ish_compat) {
++        vt.addIncludePath(b.path("include"));
++        vt.addCSourceFile(.{
++            .file = b.path("src/terminal/c/abi_i386.c"),
++            .flags = &.{"-std=c11"},
++        });
++    }
+     vt.addOptions("build_options", general_options);
+     vt_options.add(b, vt);
+
+diff --git a/vendor/libghostty-vt/src/lib_vt.zig b/vendor/libghostty-vt/src/lib_vt.zig
+index 05bc0ba..47f724b 100644
+--- a/vendor/libghostty-vt/src/lib_vt.zig
++++ b/vendor/libghostty-vt/src/lib_vt.zig
+@@ -191,6 +191,8 @@ comptime {
+
+         const c = terminal.c_api;
+         const features = terminal.options;
++        // Let Clang lower i386 by-value C structs; Zig receives pointers.
++        const i386_c_shim = @import("terminal/c/abi_i386.zig");
+         if (features.input_encode) {
+             @export(&c.key_event_new, .{ .name = "ghostty_key_event_new" });
+             @export(&c.key_event_free, .{ .name = "ghostty_key_event_free" });
+@@ -226,7 +228,11 @@ comptime {
+             @export(&c.mouse_event_get_button, .{ .name = "ghostty_mouse_event_get_button" });
+             @export(&c.mouse_event_set_mods, .{ .name = "ghostty_mouse_event_set_mods" });
+             @export(&c.mouse_event_get_mods, .{ .name = "ghostty_mouse_event_get_mods" });
+-            @export(&c.mouse_event_set_position, .{ .name = "ghostty_mouse_event_set_position" });
++            if (features.ish_compat) {
++                @export(&i386_c_shim.mouse_event_set_position, .{ .name = "ghostty_i386_mouse_event_set_position_indirect" });
++            } else {
++                @export(&c.mouse_event_set_position, .{ .name = "ghostty_mouse_event_set_position" });
++            }
+             @export(&c.mouse_event_get_position, .{ .name = "ghostty_mouse_event_get_position" });
+             @export(&c.mouse_encoder_new, .{ .name = "ghostty_mouse_encoder_new" });
+             @export(&c.mouse_encoder_free, .{ .name = "ghostty_mouse_encoder_free" });
+@@ -280,7 +286,11 @@ comptime {
+         @export(&c.sgr_attribute_tag, .{ .name = "ghostty_sgr_attribute_tag" });
+         @export(&c.sgr_attribute_value, .{ .name = "ghostty_sgr_attribute_value" });
+         if (features.formatter) {
+-            @export(&c.formatter_terminal_new, .{ .name = "ghostty_formatter_terminal_new" });
++            if (features.ish_compat) {
++                @export(&i386_c_shim.formatter_terminal_new, .{ .name = "ghostty_i386_formatter_terminal_new_indirect" });
++            } else {
++                @export(&c.formatter_terminal_new, .{ .name = "ghostty_formatter_terminal_new" });
++            }
+             @export(&c.formatter_format, .{ .name = "ghostty_formatter_format" });
+             @export(&c.formatter_format_buf, .{ .name = "ghostty_formatter_format_buf" });
+             @export(&c.formatter_format_alloc, .{ .name = "ghostty_formatter_format_alloc" });
+@@ -322,7 +332,11 @@ comptime {
+         @export(&c.terminal_set, .{ .name = "ghostty_terminal_set" });
+         @export(&c.terminal_vt_write, .{ .name = "ghostty_terminal_vt_write" });
+         @export(&c.terminal_vt_write_until_ground, .{ .name = "ghostty_terminal_vt_write_until_ground" });
+-        @export(&c.terminal_scroll_viewport, .{ .name = "ghostty_terminal_scroll_viewport" });
++        if (features.ish_compat) {
++            @export(&i386_c_shim.terminal_scroll_viewport, .{ .name = "ghostty_i386_terminal_scroll_viewport_indirect" });
++        } else {
++            @export(&c.terminal_scroll_viewport, .{ .name = "ghostty_terminal_scroll_viewport" });
++        }
+         @export(&c.terminal_compression_activity, .{ .name = "ghostty_terminal_compression_activity" });
+         @export(&c.terminal_compress, .{ .name = "ghostty_terminal_compress" });
+         @export(&c.terminal_get, .{ .name = "ghostty_terminal_get" });
+@@ -365,7 +379,11 @@ comptime {
+         // Selections are expressed in grid references, so the untracked
+         // reference constructors are required by both features.
+         if (features.grid_introspection or features.selection) {
+-            @export(&c.terminal_grid_ref, .{ .name = "ghostty_terminal_grid_ref" });
++            if (features.ish_compat) {
++                @export(&i386_c_shim.terminal_grid_ref, .{ .name = "ghostty_i386_terminal_grid_ref_indirect" });
++            } else {
++                @export(&c.terminal_grid_ref, .{ .name = "ghostty_terminal_grid_ref" });
++            }
+             @export(&c.terminal_point_from_grid_ref, .{ .name = "ghostty_terminal_point_from_grid_ref" });
+         }
+         if (features.grid_introspection) {
+diff --git a/vendor/libghostty-vt/src/terminal/c/abi_i386.c b/vendor/libghostty-vt/src/terminal/c/abi_i386.c
+new file mode 100644
+index 0000000..b566708
+--- /dev/null
++++ b/vendor/libghostty-vt/src/terminal/c/abi_i386.c
+@@ -0,0 +1,42 @@
++/* Scoped workaround for Zig i386/Linux by-value aggregate lowering.
++ * Clang receives the unchanged public C ABI, then passes the local aggregate
++ * by pointer to a distinct, correctly typed Zig C entry. No function aliases
++ * or caller-side casts change the declared ABI. Other targets do not build it.
++ */
++#include <ghostty/vt.h>
++
++#if !defined(__i386__) || !defined(__linux__)
++#error "The i386 C ABI bridge is only for 32-bit x86 Linux"
++#endif
++
++extern GhosttyResult ghostty_i386_formatter_terminal_new_indirect(
++    const GhosttyAllocator *, GhosttyFormatter *, GhosttyTerminal,
++    const GhosttyFormatterTerminalOptions *);
++extern void ghostty_i386_terminal_scroll_viewport_indirect(
++    GhosttyTerminal, const GhosttyTerminalScrollViewport *);
++extern GhosttyResult ghostty_i386_terminal_grid_ref_indirect(
++    GhosttyTerminal, const GhosttyPoint *, GhosttyGridRef *);
++extern void ghostty_i386_mouse_event_set_position_indirect(
++    GhosttyMouseEvent, const GhosttyMousePosition *);
++
++GHOSTTY_API GhosttyResult ghostty_formatter_terminal_new(
++    const GhosttyAllocator *allocator, GhosttyFormatter *formatter,
++    GhosttyTerminal terminal, GhosttyFormatterTerminalOptions options) {
++    return ghostty_i386_formatter_terminal_new_indirect(
++        allocator, formatter, terminal, &options);
++}
++
++GHOSTTY_API void ghostty_terminal_scroll_viewport(
++    GhosttyTerminal terminal, GhosttyTerminalScrollViewport behavior) {
++    ghostty_i386_terminal_scroll_viewport_indirect(terminal, &behavior);
++}
++
++GHOSTTY_API GhosttyResult ghostty_terminal_grid_ref(
++    GhosttyTerminal terminal, GhosttyPoint point, GhosttyGridRef *out_ref) {
++    return ghostty_i386_terminal_grid_ref_indirect(terminal, &point, out_ref);
++}
++
++GHOSTTY_API void ghostty_mouse_event_set_position(
++    GhosttyMouseEvent event, GhosttyMousePosition position) {
++    ghostty_i386_mouse_event_set_position_indirect(event, &position);
++}
+diff --git a/vendor/libghostty-vt/src/terminal/c/abi_i386.zig b/vendor/libghostty-vt/src/terminal/c/abi_i386.zig
+new file mode 100644
+index 0000000..4d7ef87
+--- /dev/null
++++ b/vendor/libghostty-vt/src/terminal/c/abi_i386.zig
+@@ -0,0 +1,42 @@
++//! Pointer-only C entries paired with abi_i386.c. Public C declarations and
++//! extern struct layouts stay unchanged. This covers four Herdr call paths,
++//! not every aggregate in the complete libghostty C API.
++const lib = @import("../lib.zig");
++const terminal = @import("terminal.zig");
++const formatter = @import("formatter.zig");
++const grid_ref = @import("grid_ref.zig");
++const mouse_event = @import("mouse_event.zig");
++const point = @import("../point.zig");
++const Result = @import("result.zig").Result;
++const CAllocator = lib.alloc.Allocator;
++
++pub fn formatter_terminal_new(
++    allocator: ?*const CAllocator,
++    result: *formatter.Formatter,
++    terminal_: terminal.Terminal,
++    options: *const formatter.TerminalOptions,
++) callconv(.c) Result {
++    return formatter.terminal_new(allocator, result, terminal_, options.*);
++}
++
++pub fn terminal_scroll_viewport(
++    terminal_: terminal.Terminal,
++    behavior: *const terminal.ScrollViewport,
++) callconv(.c) void {
++    terminal.scroll_viewport(terminal_, behavior.*);
++}
++
++pub fn terminal_grid_ref(
++    terminal_: terminal.Terminal,
++    position: *const point.Point.C,
++    out_ref: ?*grid_ref.CGridRef,
++) callconv(.c) Result {
++    return terminal.grid_ref(terminal_, position.*, out_ref);
++}
++
++pub fn mouse_event_set_position(
++    event: mouse_event.Event,
++    position: *const mouse_event.Position,
++) callconv(.c) void {
++    mouse_event.set_position(event, position.*);
++}

@@ -6,7 +6,12 @@ bindings_tool=$1
 herdr_source=$2
 zig_root=$3
 [ "$("$bindings_tool" --version)" = 'bindgen 0.72.1' ] || { echo 'bindgen 0.72.1 is required' >&2; exit 1; }
-[ "$(git -C "$herdr_source" rev-parse HEAD)" = 9eb521456ac0d19d3ab3d9d7cea3cca10baa8a4c ] || { echo 'Expected the pinned Herdr v0.8.2 checkout' >&2; exit 1; }
+case "$(git -C "$herdr_source" rev-parse HEAD)" in
+    9eb521456ac0d19d3ab3d9d7cea3cca10baa8a4c) ;;
+    2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01)
+        [ "$("$zig_root/zig" version)" = 0.16.0 ] || { echo 'Expected Zig 0.16.0' >&2; exit 1; } ;;
+    *) echo 'Expected the pinned Herdr v0.8.2 or v0.9.5 checkout' >&2; exit 1 ;;
+esac
 git -C "$herdr_source" diff --quiet HEAD -- vendor/libghostty-vt/include || { echo 'Vendored header edits need separate ABI review' >&2; exit 1; }
 if [ -z "${LIBCLANG_PATH:-}" ] && [ -f /Library/Developer/CommandLineTools/usr/lib/libclang.dylib ]; then
     LIBCLANG_PATH=/Library/Developer/CommandLineTools/usr/lib

@@ -6,3 +6,5 @@ managed|home/dot_config/dotfiles-lite/ish.sh|.config/dotfiles-lite/ish.sh|644
 managed|home/dot_config/dotfiles-lite/prompt.sh|.config/dotfiles-lite/prompt.sh|644
 modify|home/modify_dot_bashrc|.bashrc|644
 seed|home/dot_config/create_starship.toml|.config/starship.toml|644
+managed|home/dot_config/dotfiles-lite/typeflight.py|.config/dotfiles-lite/typeflight.py|644
+managed|home/dot_config/dotfiles-lite/practice.sh|.config/dotfiles-lite/practice.sh|644

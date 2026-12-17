@@ -7,6 +7,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Gitleaks needs the parent of the first PR commit.
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
       - run: sudo apt-get update && sudo apt-get install -y bats shellcheck musl
       - run: sh scripts/ci-tools.sh chezmoi

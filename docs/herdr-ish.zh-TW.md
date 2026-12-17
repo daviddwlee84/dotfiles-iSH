@@ -7,16 +7,64 @@ iPad 原版 App 的 `~/.local/bin/herdr`，並透過 SSH 確認確切版本、�
 
 此 iSH build 由本 repo 維護，因為 upstream Herdr release 目前只提供 64 位元
 Linux 資產，而 iSH 執行 32 位元 x86 userspace。相容建置另需限制範圍的 Rust
-標準庫、local socket、Ghostty ABI／allocator patches。下一個產物鎖定 upstream
-[Herdr v0.9.0](https://github.com/herdrdev/herdr/releases/tag/v0.9.0)。目前的
+標準庫、local socket、Ghostty ABI／allocator patches。預設 builder 仍鎖定 upstream
+[Herdr v0.9.0](https://github.com/herdrdev/herdr/releases/tag/v0.9.0)。先前的
 24,286,088-byte candidate 已建置成功，並通過 CLI named session、pane I/O、detach
 與 reattach，SHA-256 為
 `fe35d6587f524626512f6897d3113825717d2cdf3bdc791161988f8b084672af`。
 CLI host resize 尚未解決，原版 iPad 傳輸仍待續。
 
+## v0.9.5 實驗建置 — 2026-12-17
+
+在 x86_64 Linux 上，以 [v0.9.5 tag](https://github.com/herdrdev/herdr/releases/tag/v0.9.5)
+和乾淨 target 建置出靜態 i386 ELF32，執行後回傳 `herdr 0.9.5`（29,529,420 bytes，
+SHA-256 `086ce1cb40b378eb3abf842153228199de73cae1d3e26af8397a8aafce7e11d3`）。
+這是 **host 版本檢查**，不代表 iSH CLI 或原版 iPad 驗收通過。
+`experiments/herdr/v0.9.5-results.json` 另列首次試編與 Linux v0.9.0 對照版的雜湊。
+每次產物可能不同，請測試實際要用的檔案。預設 lock 與 iPad 安裝均未變更。
+
+同一 SHA-256 另於 Linux 上的離線 iSH CLI（3.14.10 guest）測試。
+Named server 和 pane API 可用：`ish_herdr` 開出 Bash 5.1.16，shell 可回傳測試文字，
+新增 tab 與右側 split 後有三個 Bash 行程。前景 client 停在 Local machine 畫面，
+尚未確認直接輸入、detach 和同 PID 重連。host PTY 從 44×132 改為 55×172，
+pane 仍是 40×119。請勿替換原 iPad binary。
+
+在具備 Rustup、`readelf`、`jq`、Git、curl，且能執行靜態 i386 binary 的
+x86_64 Linux 主機上使用新目錄：
+
+```sh
+sh scripts/build-herdr-ish.sh --candidate --version v0.9.5 --print-plan
+out=$(mktemp -d)
+sh scripts/build-herdr-ish.sh --candidate --version v0.9.5 --output "$out"
+(cd "$out" && sha256sum -c herdr-v0.9.5-ish-i386.sha256)
+```
+
+`--candidate` 選用 `config/herdr-build-candidate.lock` 和該版本的 Ghostty patches，
+要求空的輸出目錄及全新 Cargo target。產物包含 binary、checksum、`manifest.json`
+與 `patches.sha256`，**不會**產生 `assets-lock-row.txt`。未加此旗標時會拒絕
+`--version v0.9.5`。
+
+兩版均使用 Rust 1.96.1 的 i586 musl CRT，套用 process 與 sleep patches 後重建 std。
+候選版使用 Zig 0.16.0、Pentium 純量指令、libc page allocator 與四個 i386 C bridge。
+`ghostty_terminal_new` 改為直接接收行列數，不再傳 struct。要重新產生 bindings，
+使用 bindgen 0.72.1 與未修改的 v0.9.5 headers 執行
+`sh experiments/generate-herdr-bindings.sh /path/to/bindgen /path/to/herdr /path/to/zig-dir`。
+
+如果 Rust mirror 缺少指定版本，只對建置指令設定
+`RUSTUP_DIST_SERVER=https://static.rust-lang.org`。本次 Zig HTTP client 回報
+`400 Bad Request` 或 `HttpConnectionClosing`。v0.9.5 可用 curl 將各相依套件的
+archive 分別下載到空目錄，再從該版本的 `vendor/libghostty-vt` 執行
+`zig fetch /absolute/path/to/archive.tar.gz`，間接依賴也要處理。逐一核對輸出雜湊
+與各自 `build.zig.zon` 一致，才把 `zig-pkg` 絕對路徑以 `LIBGHOSTTY_VT_ZIG_SYSTEM_DIR`
+傳給 builder。不要替換成未核對的 archive 或舊版 Ghostty 函式庫。
+
+兩版在 Unix 開新 pane 時，優先採用非空的 `[terminal].default_shell`，再取 **server**
+的 `SHELL`，最後才是 `/bin/sh`。Linux 上 `shell_mode = "auto"` 預設為 non-login。
+變更 client 的環境變數不會重新設定既有 server。
+
 ## v0.9.1 相容性檢查 — 2026-09-23
 
-上游最新 stable 為 v0.9.1（`065ef9d6a531c49fb8bee7e818ef837065b21ee9`），
+當時上游的 stable 為 v0.9.1（`065ef9d6a531c49fb8bee7e818ef837065b21ee9`），
 build 需要 Zig 0.16.0，而已審核的 i386 流程固定為 0.15.2。對精確 tag 做
 patch-only 檢查時，`build.rs` 以及 Ghostty 的 `src/lib_vt.zig`、
 `src/build/Config.zig`、`src/terminal/PageList.zig`、

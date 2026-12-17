@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-17",
+  "version": "0.9.5",
+  "source_commit": "2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01",
+  "target": "i586-unknown-linux-musl",
+  "binary": {
+    "sha256": "086ce1cb40b378eb3abf842153228199de73cae1d3e26af8397a8aafce7e11d3",
+    "bytes": 29529420,
+    "format": "ELF32 i386 static",
+    "version_probe": "herdr 0.9.5"
+  },
+  "build": {
+    "host": "x86_64 Linux",
+    "rust": "1.96.1",
+    "zig": "0.16.0",
+    "lock": "config/herdr-build-candidate.lock",
+    "command": "sh scripts/build-herdr-ish.sh --candidate --version v0.9.5 --source \"$HERDR_CHECKOUT\" --work-dir \"$WORK\" --output \"$OUT\"",
+    "environment": "CARGO_BUILD_JOBS=16, official Rust distribution, checked local Zig, pre-fetched packages via LIBGHOSTTY_VT_ZIG_SYSTEM_DIR; cached Rust toolchain and crates, clean Cargo target",
+    "exit": 0,
+    "ghostty_archive_sha256": "e93d3a728db9267a6741f39bc22c48426cdf1ab23ce96bcf9415ccafa3c7a10c",
+    "ghostty_archive_bytes": 1751090,
+    "bindgen": "0.72.1",
+    "bindings_i586_sha256": "39cdb0751401157932ff7242018774996a55420234d60a115b989aebf6111385"
+  },
+  "patches": {
+    "herdr-0.9.5-ish.patch": "34c21461cdadc74048a07da920161f7e398317aacd4273e1fd363985c03299f5",
+    "ghostty-0.9.5-i386-c-abi.patch": "a23fc35c08c37840d52e232758f59f4a6ed4f157b6c310a9485f66a5ef634b42",
+    "ghostty-0.9.5-vt-libc-option.patch": "c09ad2ec87851626ccb3d4be075c91be3a347d005caff3fc8c6b1941acdaf693",
+    "rust-1.96.1-ish-process-pipe.patch": "a69429e279f0d874075c83e3238703a6c33636a02587c8b3faae019ea5025e57",
+    "rust-1.96.1-ish-thread-sleep.patch": "b670c0cf1f374f9407384dc5dd4e98639a6e039fb4c7b8d3a9687b4703089b07"
+  },
+  "patches_before_context_normalization": {
+    "herdr-0.9.5-ish.patch": "d7e5ee7d500c5f7f0d349497e2dbd1c6a45c18b8f0b1e5f707604cc412b51e48",
+    "ghostty-0.9.5-i386-c-abi.patch": "214d1dc7e373f29cc5d28349c3af3e7673053ef74d9cd79ad4fb84cf6b169706",
+    "ghostty-0.9.5-vt-libc-option.patch": "6cd0dee9f498870bf85dda7e7a8d3ad64a31db1790698ae592acc598f67ba800",
+    "rust-1.96.1-ish-process-pipe.patch": "a69429e279f0d874075c83e3238703a6c33636a02587c8b3faae019ea5025e57",
+    "rust-1.96.1-ish-thread-sleep.patch": "b670c0cf1f374f9407384dc5dd4e98639a6e039fb4c7b8d3a9687b4703089b07"
+  },
+  "checks": [
+    "Reapplied normalized patches to a clean tag checkout and compared all 15 patched source files byte-for-byte with the compiled checkout.",
+    "Regenerated i586 bindings from the pinned headers and compared them byte-for-byte.",
+    "Kept four pointer bridges; terminal_new now takes scalar columns and rows. Widened the cell size operand without disabling the alignment assertion.",
+    "Applied Rust process and sleep patches to checked rust-src. The portable-pty delta only affects Windows executable lookup."
+  ],
+  "other_host_builds": {
+    "0.9.0": {
+      "sha256": "2a526b3e5f5bd8e1b3de521bd8a77086f54c693a2bff3c3d2aa4e2585bf2c593",
+      "bytes": 24266332,
+      "version_probe": "herdr 0.9.0"
+    },
+    "0.9.5": {
+      "sha256": "fa9d9d6e6a30b1165cf6b85808b29851fa92124c875f04f9a3989c660cb4dbb0",
+      "bytes": 29531040,
+      "version_probe": "herdr 0.9.5"
+    }
+  },
+  "limits": [
+    "No iSH CLI or original-device acceptance inferred from these host probes.",
+    "Build paths and package inputs differed between runs; identify each artifact by digest, not just version.",
+    "No release, installer row or device installation."
+  ],
+  "ish_cli": {
+    "commit": "d189985e5cc6d0e70629efeb31505b51a9ce78af",
+    "alpine": "3.14.10 x86",
+    "sha256": "086ce1cb40b378eb3abf842153228199de73cae1d3e26af8397a8aafce7e11d3",
+    "environment": "Linux x86_64 Docker, no network, TERM=xterm-256color, TOKIO_WORKER_THREADS=2 for pane API test",
+    "passed": [
+      "version",
+      "named server",
+      "pane run/read (Bash 5.1.16)",
+      "new tab and right split (three bash processes)",
+      "owned server stop"
+    ],
+    "resize": "failed: pane 40x119 before and after host change 44x132 to 55x172",
+    "foreground": "Local: online. Select a connected machine. No confirmed interactive input, detach or same-PID reattach."
+  }
+}

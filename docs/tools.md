@@ -32,3 +32,33 @@ page records the local compatibility artifact and release process. See
 [iOS terminals](ios-terminals.md) for the supported remote workflow.
 
 [Shell and Starship](shell.md) covers the builtin ash prompt and `--with starship`.
+
+## Before a flight
+
+Run these from a reviewed checkout on iSH. Keep the working sh manager on the
+original iPad. Only use the config-only step if you want to apply this checkout's
+home files. For a temporary trial, put the two practice files together in
+`~/.config/dotfiles-lite/` and source `practice.sh` without running bootstrap.
+`install` uses the current apk feeds; `check` is offline. Omit the package groups
+to select all five below. There are no automatic installs at login.
+
+Both editors should show real help at `:help motion` (follow links with Ctrl-],
+return with Ctrl-T). The tutor commands open practice material. Typeflight starts
+on the first printable key, scores surviving correct characters at five per word,
+and counts corrected mistakes in accuracy. Backspace edits; Esc or Ctrl-C quits.
+Shell prompts are never executed. Run the last two commands inside a Git repo.
+`install lazygit` is experimental only: the Alpine 3.14 Go binary crashed in iSH.
+See [experiments](experiments.md) for a tiny offline story generator.
+
+```sh
+sh bootstrap.sh --manager sh --config-only
+. ~/.config/dotfiles-lite/practice.sh
+sh scripts/ish-practice.sh install vim nvim typing bash tig
+sh scripts/ish-practice.sh check
+vimtutor
+nvim +Tutor
+typeflight words 30
+typeflight shell 60
+tig
+git diff | tig
+```

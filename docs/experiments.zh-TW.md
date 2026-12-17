@@ -311,3 +311,47 @@ credentials 規則、其他 options／ioctl 與 edge-triggered epoll 行為仍�
 這些有限測試的通過不代表上述路徑已驗證。雖已加入 Xcode source entries，尚未
 執行 Xcode 建置、簽署、側載或替換 iPad 核心。核心原型維持在 CLI 實驗環境；
 標準庫實驗則可在原版 App 執行。
+
+## 離線實驗室，2026-12-17
+
+開發機可以建置 [iSH CLI](https://github.com/ish-app/ish#build-command-line-tool-for-testing)，
+不需 iOS 或 SSH。`scripts/ish-lab.sh` 會建置固定版本的 emulator、匯出獨立的
+Alpine x86 Docker 檔案系統，再透過 `fakefsify` 匯入。請使用 checkout 外的新目錄，
+只提供可信任的測試檔案目錄，不要帶入家目錄。準備時需要網路，smoke test 則使用
+全新的 practice guest，並停用網路。
+
+```sh
+# Linux x86_64, Docker, git, Python 3, verified Zig 0.15.2
+work=$(mktemp -d)
+mkdir "$work/artifacts"
+sh scripts/build-story-ish.sh /path/to/zig "$work/artifacts/tiny"
+sh scripts/build-hako.sh --zig /path/to/zig --output "$work/artifacts/hako"
+lab="$work/practice"
+sh scripts/ish-lab.sh "$lab" practice "$work/artifacts"
+image=$(cat "$lab/image")
+owner=$(docker run --rm --network none -v "$lab:/lab:ro" "$image" stat -c %u:%g /lab)
+docker run --rm --network none --user "$owner" \
+  -v "$lab:/lab" -v "$PWD/experiments/ish-practice-smoke.py:/smoke.py:ro" \
+  "$image" timeout -k 2 150 python3 -I /smoke.py
+```
+
+要互動操作，沿用相同 Docker mounts 與 owner，加上 `-it`，將 timeout 指令換成
+`/lab/build/ish -f /lab/guest /bin/sh -l`。設定 `HOME=/root` 並載入
+`/root/.config/dotfiles-lite/profile.sh`。測試 repo 在 `/root/demo`。
+另用 `sh scripts/ish-lab.sh "$work/node" node` 建立獨立 Node guest。
+
+- Alpine 3.14.10 x86、未修改的 iSH CLI `d189985`：在 PTY 執行 `:help motion`，兩套編輯器都能開啟
+  intro.txt 的 `*{motion}*`。兩套 tutor、打字、`tig` 和 `git diff | tig` 通過。
+  LazyGit 0.28.2 發生 Go runtime SIGSEGV。hako v0.2.3 開到 provider 選單；
+  未登入、授予信任或呼叫模型。另見 [Herdr 結果](herdr-ish.md)。
+- 獨立 3.24.1 guest：Node 24.24.0 能印版本，但 `node -e 'console.log(123)'` 退出碼 139。
+  Pi 1.10.0 需要 Node ≥22.19.0；未繼續執行其他 runtime 測試或安裝 Pi。
+- [llama2.c](https://github.com/karpathy/llama2.c) 與 [TinyStories 260K](https://huggingface.co/karpathy/tinyllamas)
+  （均為 MIT）是獨立英文續寫玩具，不是 agent backend。搬移整個 `tiny` 目錄後執行下方指令。
+  固定測例與 Linux 輸出相同，這台主機上的 emulator 約 21 tokens/s，不代表 iPad 速度。
+  想換個故事可以改用 `-t 0.7 -s 123`。
+
+```sh
+cd tiny
+sha256sum -c SHA256SUMS && ./story stories260K.bin -z tok512.bin -n 48 -s 42 -t 0 -i 'Once upon a time'
+```

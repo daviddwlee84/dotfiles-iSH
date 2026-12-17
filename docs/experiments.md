@@ -359,3 +359,50 @@ and edge-triggered epoll behavior still need work. Passing these bounded tests
 does not prove those paths. Xcode source entries exist, but no Xcode build,
 signing, sideload or iPad kernel replacement was performed. Keep this prototype
 in the CLI lab; the standard-library experiment runs on the original App.
+
+## Offline lab, 2026-12-17
+
+The host can build the [iSH CLI](https://github.com/ish-app/ish#build-command-line-tool-for-testing)
+without iOS or SSH. `scripts/ish-lab.sh` builds the pinned emulator, exports a
+separate Alpine x86 Docker filesystem, and imports it with `fakefsify`.
+Use a fresh directory outside this checkout. Only supply a directory of trusted
+artifacts, not a home directory. Docker needs network access during preparation.
+The smoke test runs without networking and expects a fresh practice guest.
+
+```sh
+# Linux x86_64, Docker, git, Python 3, verified Zig 0.15.2
+work=$(mktemp -d)
+mkdir "$work/artifacts"
+sh scripts/build-story-ish.sh /path/to/zig "$work/artifacts/tiny"
+sh scripts/build-hako.sh --zig /path/to/zig --output "$work/artifacts/hako"
+lab="$work/practice"
+sh scripts/ish-lab.sh "$lab" practice "$work/artifacts"
+image=$(cat "$lab/image")
+owner=$(docker run --rm --network none -v "$lab:/lab:ro" "$image" stat -c %u:%g /lab)
+docker run --rm --network none --user "$owner" \
+  -v "$lab:/lab" -v "$PWD/experiments/ish-practice-smoke.py:/smoke.py:ro" \
+  "$image" timeout -k 2 150 python3 -I /smoke.py
+```
+
+For a terminal use the same Docker mounts and owner with `-it` and replace the
+timeout command with `/lab/build/ish -f /lab/guest /bin/sh -l`. Set `HOME=/root`
+and source `/root/.config/dotfiles-lite/profile.sh`. The test repo is `/root/demo`.
+To test Node independently, prepare `sh scripts/ish-lab.sh "$work/node" node`.
+
+- Alpine 3.14.10 x86, unpatched iSH CLI `d189985`: both editors resolved `:help motion`
+  to `*{motion}*` in intro.txt in a PTY. Both tutors, typing, `tig` and `git diff | tig`
+  worked. LazyGit 0.28.2 hit a Go runtime SIGSEGV. hako v0.2.3 reached the first-run
+  provider prompt; no credentials, trust grant or model turn. [Herdr results](herdr-ish.md).
+- On the separate 3.24.1 guest, Node 24.24.0 printed its version but
+  `node -e 'console.log(123)'` exited 139. Pi 1.10.0 requires Node ≥22.19.0;
+  further runtime checks and Pi installation were skipped.
+- [llama2.c](https://github.com/karpathy/llama2.c) and [TinyStories 260K](https://huggingface.co/karpathy/tinyllamas)
+  (both MIT) are a separate English autocomplete toy, not an agent backend.
+  Transfer the entire `tiny` directory and try the command below. The fixed test
+  produced the same text as Linux at ~21 tokens/s under emulation on this host,
+  not a prediction of iPad speed. For variety try `-t 0.7 -s 123` instead.
+
+```sh
+cd tiny
+sha256sum -c SHA256SUMS && ./story stories260K.bin -z tok512.bin -n 48 -s 42 -t 0 -i 'Once upon a time'
+```
